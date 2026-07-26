@@ -1,0 +1,32 @@
+name: arp_spoofing_playbook
+alert_type: arp_spoofing
+severity_threshold: high
+enabled: true
+actions:
+  - name: block_source_ip
+    type: network_block
+    parameters:
+      direction: both
+      duration_minutes: 240
+      comment: "MITM/ARP spoofing isolation"
+    on_failure: stop
+
+  - name: capture_traffic
+    type: pcap_capture
+    parameters:
+      duration_seconds: 120
+      interface: enp0s3
+    on_failure: continue
+
+  - name: notify_soc
+    type: email_notification
+    parameters:
+      subject: "[CRITICAL] MITM Attack Detected - {source_ip}"
+      template: arp_spoofing_email
+    on_failure: continue
+
+  - name: generate_report
+    type: incident_report
+    parameters:
+      format: pdf
+    on_failure: continue

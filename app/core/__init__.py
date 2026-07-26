@@ -1,0 +1,1 @@
+"""Core incident processing package."""

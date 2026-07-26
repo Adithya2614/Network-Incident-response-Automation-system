@@ -1,0 +1,21 @@
+name: ddos_playbook
+alert_type: ddos
+severity_threshold: high
+enabled: true
+actions:
+  - name: rate_limit_source
+    type: network_rate_limit
+    parameters: {rate: "1/min", burst: 5}
+    on_failure: continue
+  - name: block_source_ip
+    type: network_block
+    parameters: {duration_minutes: 120, comment: "DDoS mitigation"}
+    on_failure: continue
+  - name: notify_soc
+    type: email_notification
+    parameters: {subject: "[HIGH] DDoS Attack - {source_ip}", template: ddos_email}
+    on_failure: continue
+  - name: generate_report
+    type: incident_report
+    parameters: {format: pdf}
+    on_failure: continue

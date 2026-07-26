@@ -1,0 +1,17 @@
+name: os_fingerprinting_playbook
+alert_type: os_fingerprinting
+severity_threshold: low
+enabled: true
+actions:
+  - name: capture_probe_traffic
+    type: pcap_capture
+    parameters: {duration_seconds: 60, interface: enp0s3}
+    on_failure: continue
+  - name: notify_soc
+    type: email_notification
+    parameters: {subject: "[LOW] OS Fingerprinting - {source_ip}", template: generic_alert}
+    on_failure: continue
+  - name: generate_report
+    type: incident_report
+    parameters: {format: pdf}
+    on_failure: continue

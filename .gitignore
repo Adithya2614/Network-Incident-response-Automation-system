@@ -1,0 +1,42 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments and local dependency folders
+.venv/
+venv/
+env/
+.deps/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime logs, process files, and local databases
+*.log
+*.pid
+*.sqlite
+*.sqlite3
+incidents.db
+
+# Generated reports and packet captures
+reports/*
+!reports/.gitkeep
+*.pcap
+*.pcapng
+captures/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

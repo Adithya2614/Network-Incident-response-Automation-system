@@ -1,0 +1,34 @@
+name: dns_spoofing_playbook
+description: "Response to DNS spoofing/cache poisoning attack"
+alert_type: dns_spoofing
+severity_threshold: medium
+enabled: true
+
+actions:
+  - name: block_source_ip
+    type: network_block
+    parameters:
+      duration_minutes: 180
+      direction: inbound
+      comment: "DNS spoofing block"
+    on_failure: continue
+
+  - name: capture_traffic
+    type: pcap_capture
+    parameters:
+      duration_seconds: 90
+      interface: enp0s3
+    on_failure: continue
+
+  - name: notify_soc
+    type: email_notification
+    parameters:
+      subject: "[HIGH] DNS Spoofing Detected - {source_ip}"
+      template: dns_spoofing_email
+    on_failure: continue
+
+  - name: generate_report
+    type: incident_report
+    parameters:
+      format: pdf
+    on_failure: continue

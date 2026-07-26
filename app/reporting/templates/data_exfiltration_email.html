@@ -1,0 +1,30 @@
+<!doctype html>
+<html><body style="font-family:Arial,sans-serif;color:#222">
+<h2 style="color:#15803d">Data Exfiltration Detected</h2>
+<p><strong>Incident ID:</strong> {{ incident.id }}</p>
+<p><strong>Source IP:</strong> {{ incident.source_ip }}</p>
+<p><strong>Severity:</strong> {{ incident.severity|upper }}</p>
+<p><strong>Status:</strong> {{ incident.status|upper }}</p>
+<p><strong>Time:</strong> {{ incident.created_at }}</p>
+
+<h3>What this indicates</h3>
+<p>A protected host exceeded the configured outbound data threshold, indicating possible unauthorized data transfer.</p>
+
+<h3>Alert Details</h3>
+<ul>
+<li><strong>Alert Type:</strong> {{ incident.alert_type }}</li>
+<li><strong>Destination IP:</strong> {{ incident.destination_ip or 'N/A' }}</li>
+<li><strong>Total Alerts:</strong> {{ incident.alerts|length }}</li>
+</ul>
+
+<h3>Actions Taken</h3>
+{% if incident.actions_taken %}
+<ul>
+{% for action in incident.actions_taken %}
+  <li><strong>{{ action.name }}:</strong> {{ action.result }} - {{ 'Success' if action.success else 'Failed' }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p><em>No actions taken yet</em></p>
+{% endif %}
+</body></html>

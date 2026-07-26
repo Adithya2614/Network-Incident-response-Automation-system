@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+body{font-family:Arial,sans-serif;color:#222;margin:32px;font-size:13px}
+h1{background:#17233c;color:#fff;padding:18px;letter-spacing:1px}
+h2{border-bottom:2px solid #17233c;padding-bottom:5px;margin-top:26px}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f2f4f7;padding:15px}
+.critical{color:#cc0000}.high{color:#e65c00}.medium{color:#cc8800}.low{color:#007700}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{border:1px solid #ccc;padding:7px;text-align:left;vertical-align:top}
+th{background:#e8ebf0}.success{color:#007700}.failure{color:#cc0000}
+footer{margin-top:35px;border-top:1px solid #aaa;padding-top:8px;color:#666}
+</style>
+</head>
+<body>
+<h1>SECURITY INCIDENT REPORT</h1>
+<div class="meta">
+<div><strong>ID:</strong> {{ incident.id }}</div>
+<div><strong>Status:</strong> {{ incident.status }}</div>
+<div><strong>Type:</strong> {{ incident.alert_type }}</div>
+<div><strong>Severity:</strong> <span class="{{ incident.severity }}">{{ incident.severity|upper }}</span></div>
+<div><strong>Source IP:</strong> {{ incident.source_ip }}</div>
+<div><strong>Playbook:</strong> {{ incident.playbook_name }}</div>
+<div><strong>Created:</strong> {{ incident.created_at }}</div>
+<div><strong>Updated:</strong> {{ incident.updated_at }}</div>
+</div>
+<h2>Executive Summary</h2>
+<p>This report documents a {{ incident.severity }} severity
+{{ incident.alert_type|replace('_', ' ') }} incident originating from
+{{ incident.source_ip }}. It contains {{ alert_count }} alert(s) and
+{{ action_count }} automated action(s), of which {{ success_count }} succeeded.</p>
+<h2>Attack-Specific Assessment</h2>
+{% if incident.alert_type == 'port_scan' %}
+<p><strong>Port scanning:</strong> The source host probed multiple ports, indicating reconnaissance or service discovery before a possible intrusion attempt.</p>
+<p><strong>Recommended follow-up:</strong> Review targeted ports, confirm whether any exposed service accepted a connection, and check for related authentication or exploit attempts from the same source.</p>
+{% elif incident.alert_type == 'ddos' %}
+<p><strong>SYN flood / DDoS:</strong> The source generated a high rate of TCP SYN packets. This can exhaust connection tables or degrade service availability.</p>
+<p><strong>Recommended follow-up:</strong> Validate firewall/rate-limit effectiveness, inspect traffic volume during the incident window, and confirm whether the destination service remained available.</p>
+{% elif incident.alert_type == 'brute_force' %}
+<p><strong>Brute force:</strong> Repeated authentication attempts were detected from the source host.</p>
+<p><strong>Recommended follow-up:</strong> Review account lockouts, failed-login logs, successful logins after the attempts, and credential exposure indicators.</p>
+{% elif incident.alert_type == 'arp_spoofing' %}
+<p><strong>MITM / ARP spoofing:</strong> ARP identity changes indicate possible local network interception or gateway impersonation.</p>
+<p><strong>Recommended follow-up:</strong> Validate the gateway MAC address, inspect affected host ARP caches, and rotate credentials used during the suspected interception window.</p>
+{% elif incident.alert_type == 'udp_flood' %}
+<p><strong>UDP flood:</strong> The source sent a high volume of UDP traffic, which may consume bandwidth or overload exposed UDP services.</p>
+<p><strong>Recommended follow-up:</strong> Review destination ports, confirm rate-limit rules, and inspect whether any UDP service showed errors or latency during the event.</p>
+{% elif incident.alert_type == 'data_exfiltration' %}
+<p><strong>Data exfiltration:</strong> A protected host exceeded the outbound transfer threshold, suggesting possible unauthorized data movement.</p>
+<p><strong>Recommended follow-up:</strong> Identify destination IPs, transferred volume, affected files or services, and whether the source host should remain isolated for forensic review.</p>
+{% elif incident.alert_type == 'dns_spoofing' %}
+<p><strong>DNS spoofing:</strong> DNS responses showed rogue-server, low-TTL, or inconsistent-answer indicators associated with cache poisoning or DNS interception.</p>
+<p><strong>Recommended follow-up:</strong> Validate resolver configuration, compare suspicious answers with trusted resolvers, and flush affected DNS caches if poisoning is confirmed.</p>
+{% else %}
+<p><strong>General assessment:</strong> Review the alert timeline and automated actions below to determine containment status and next steps.</p>
+{% endif %}
+<h2>Alert Timeline</h2>
+<table><tr><th>Timestamp</th><th>Type</th><th>Severity</th><th>Description</th></tr>
+{% for alert in incident.alerts %}<tr><td>{{ alert.timestamp }}</td>
+<td>{{ alert.alert_type }}</td><td class="{{ alert.severity }}">{{ alert.severity }}</td>
+<td>{{ alert.description }}</td></tr>{% endfor %}</table>
+{% if incident.alert_type == 'arp_spoofing' %}
+<h2>ARP Spoofing Evidence</h2>
+<table><tr><th>Affected IP</th><th>Original MAC</th><th>Spoofed MAC</th><th>Time of First MAC Change</th><th>Spoofed ARP Packets</th></tr>
+{% for alert in incident.alerts %}
+{% set raw = alert.raw_data or {} %}
+<tr><td>{{ raw.affected_ip or raw.claiming_to_be_ip or incident.destination_ip or 'Unknown' }}</td>
+<td>{{ raw.original_mac or raw.real_mac or 'Unknown' }}</td>
+<td>{{ raw.spoofed_mac or 'Unknown' }}</td>
+<td>{{ raw.first_mac_change or alert.timestamp }}</td>
+<td>{{ raw.spoofed_arp_packet_count or raw.packet_count or 1 }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+<h2>Actions Taken</h2>
+<table><tr><th>Action</th><th>Result</th><th>Outcome</th><th>Timestamp</th></tr>
+{% for action in incident.actions_taken %}<tr><td>{{ action.name }}</td>
+<td>{{ action.result }}</td><td class="{{ 'success' if action.success else 'failure' }}">
+{{ 'Success' if action.success else 'Failure' }}</td><td>{{ action.timestamp }}</td></tr>
+{% endfor %}</table>
+{% if incident.analyst_notes %}<h2>Analyst Notes</h2><p>{{ incident.analyst_notes }}</p>{% endif %}
+<footer>Generated {{ generated_at }} by the Network Incident Response Automation System.</footer>
+</body></html>

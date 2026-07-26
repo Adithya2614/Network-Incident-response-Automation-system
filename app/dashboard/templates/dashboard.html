@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Network Incident Response Center</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #172033;
+      --border: #263449;
+      --text: #e5edf8;
+      --muted: #94a3b8;
+      --red: #ef4444;
+      --orange: #f97316;
+      --yellow: #eab308;
+      --green: #22c55e;
+      --cyan: #06b6d4;
+      --blue: #3b82f6;
+      --violet: #8b5cf6;
+      --pink: #ec4899;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 768px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, input { font: inherit; }
+    button {
+      border: 1px solid var(--border);
+      background: #1f2a44;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: #4b658c; background: #243556; }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    input {
+      width: 100%;
+      min-width: 120px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #0b1220;
+      color: var(--text);
+      padding: 9px 10px;
+    }
+    .mono, time, .ip { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    .app { min-height: 100vh; padding: 18px; }
+    header {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border: 1px solid var(--border);
+      background: #101a2d;
+      border-radius: 8px;
+      padding: 0 18px;
+    }
+    h1 { margin: 0; font-size: 22px; letter-spacing: 0; }
+    .header-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
+    .status-dot {
+      width: 10px; height: 10px; border-radius: 50%; display: inline-block;
+      background: var(--red); box-shadow: 0 0 14px currentColor;
+    }
+    .status-dot.up { background: var(--green); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-radius: 999px; padding: 5px 9px;
+      border: 1px solid var(--border); color: var(--muted);
+      font-size: 12px; font-weight: 700; text-transform: uppercase;
+    }
+    .pill.orange { color: #fed7aa; border-color: #9a4d16; background: #431d0b; }
+    .pill.red { color: #fecaca; border-color: #8a2525; background: #450f14; }
+    .pill.green { color: #bbf7d0; border-color: #166534; background: #052e16; }
+    .pill.gray { color: #cbd5e1; background: #1f2937; }
+    .reconnect {
+      display: none; margin-top: 12px; padding: 10px 14px; border: 1px solid #915f15;
+      color: #fde68a; background: #3b2609; border-radius: 8px;
+    }
+    .reconnect.show { display: block; }
+    .stats {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+      margin: 16px 0 12px;
+    }
+    .card, .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .stat { padding: 16px; min-height: 100px; }
+    .label { color: var(--muted); font-size: 12px; text-transform: uppercase; font-weight: 800; }
+    .stat-value { font-size: 34px; margin-top: 12px; font-weight: 800; }
+    .stat-value.pulse { animation: pulse .45s ease; }
+    @keyframes pulse { 50% { transform: scale(1.05); color: var(--cyan); } }
+    .attackers { margin-bottom: 16px; overflow: hidden; }
+    .panel-title {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      font-size: 14px; font-weight: 800;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 14px; border-bottom: 1px solid #1f2a3b; text-align: left; font-size: 13px; }
+    th { color: var(--muted); text-transform: uppercase; font-size: 11px; }
+    .main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr); gap: 16px; align-items: start; }
+    .feed { max-height: calc(100vh - 332px); min-height: 460px; overflow: auto; }
+    .incident-list { padding: 10px; }
+    .incident {
+      background: #0b1220; border: 1px solid #1e293b; border-left: 5px solid var(--muted);
+      border-radius: 8px; margin-bottom: 10px; overflow: hidden;
+    }
+    .incident.new { animation: slideIn .35s ease; }
+    @keyframes slideIn { from { transform: translateY(-14px); opacity: 0; } }
+    .incident-head { padding: 12px; display: grid; grid-template-columns: 1fr auto; gap: 10px; cursor: pointer; }
+    .incident-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .incident-meta { color: var(--muted); font-size: 12px; }
+    .incident-details { display: none; padding: 0 12px 12px; }
+    .incident.expanded .incident-details { display: block; }
+    .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+    .subpanel { background: #101827; border: 1px solid #25324a; border-radius: 6px; padding: 10px; min-width: 0; }
+    .subpanel h3 { margin: 0 0 8px; font-size: 13px; }
+    .alert-row, .action-row { color: #cbd5e1; font-size: 12px; border-top: 1px solid #1f2a3b; padding: 7px 0; }
+    .note-row { display: flex; gap: 8px; margin-top: 10px; }
+    .side { display: grid; gap: 16px; }
+    .chart-wrap { height: 270px; padding: 12px; }
+    .legend { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; padding: 0 14px 14px; }
+    .legend-item { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+    .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 6px; }
+    .network-map { margin: 0 0 16px; overflow: hidden; }
+    .network-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(420px, 1fr); gap: 14px; padding: 14px; }
+    .network-table-wrap { overflow: auto; }
+    .network-row.suspicious { background: rgba(239,68,68,.12); }
+    .arp-monitor { margin: 0 0 16px; overflow: hidden; }
+    .arp-row.suspicious { background: rgba(239,68,68,.16); }
+    .role-badge.gateway { color: #bfdbfe; border-color: #1d4ed8; background: #172554; }
+    .role-badge.monitor { color: #ddd6fe; border-color: #7c3aed; background: #2e1065; }
+    .role-badge.victim { color: #bbf7d0; border-color: #15803d; background: #052e16; }
+    .role-badge.unknown { color: #cbd5e1; border-color: #475569; background: #1f2937; }
+    .status-clean { color: #bbf7d0; border-color: #15803d; background: #052e16; }
+    .status-suspicious { color: #fef08a; border-color: #a16207; background: #422006; }
+    .status-spoofing { color: #fecaca; border-color: #b91c1c; background: #450a0a; }
+    .status-blocked { color: #ff4444; border-color: #ff4444; background: #7c1111; }
+    .mac-history { display: none; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+    .mac-history.open { display: block; }
+    .link-btn { padding: 0; border: 0; background: transparent; color: var(--cyan); font-size: 12px; }
+    .mitm-banner { display: none; margin-bottom: 10px; padding: 10px 12px; border: 1px solid #b91c1c; color: #fecaca; background: #450a0a; border-radius: 6px; font-weight: 800; }
+    .mitm-banner.show { display: block; animation: warnPulse 1.2s ease infinite; }
+    @keyframes warnPulse { 50% { filter: brightness(1.2); } }
+    #topologySvg { width: 100%; height: 330px; background: #0b1220; border: 1px solid #1f2a3b; border-radius: 8px; }
+    #topologySvg circle, #topologySvg line { transition: all .25s ease; }
+    .sidebar {
+      position: fixed; top: 96px; right: 18px; width: 330px; max-height: calc(100vh - 132px);
+      background: #0b1220; border: 1px solid var(--border); border-radius: 8px; overflow: auto;
+      transform: translateX(calc(100% + 24px)); transition: transform .2s ease; z-index: 8;
+    }
+    .sidebar.open { transform: translateX(0); }
+    .playbook { padding: 12px 14px; border-bottom: 1px solid #1f2a3b; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .toggle { min-width: 82px; }
+    .health {
+      position: fixed; right: 18px; bottom: 18px; width: 290px; z-index: 6;
+      box-shadow: 0 18px 60px rgba(0,0,0,.35);
+    }
+    .health-body { padding: 12px 14px; display: grid; gap: 8px; font-size: 12px; color: var(--muted); }
+    .health-row { display: flex; justify-content: space-between; gap: 10px; }
+    .skeleton {
+      min-height: 20px; border-radius: 6px;
+      background: linear-gradient(90deg, #172033, #22314e, #172033);
+      background-size: 200% 100%; animation: shimmer 1.2s infinite;
+    }
+    @keyframes shimmer { to { background-position-x: -200%; } }
+    .empty { padding: 34px; text-align: center; color: var(--muted); }
+    .toasts { position: fixed; right: 18px; bottom: 190px; display: grid; gap: 8px; z-index: 20; }
+    .toast { background: #111827; border: 1px solid #334155; border-left: 4px solid var(--cyan); border-radius: 8px; padding: 10px 12px; min-width: 260px; }
+    .critical { border-left-color: var(--red); }
+    .high { border-left-color: var(--orange); }
+    .medium { border-left-color: var(--yellow); }
+    .low { border-left-color: var(--green); }
+    @media (max-width: 1180px) {
+      .main { grid-template-columns: minmax(0, 1.35fr) minmax(340px, .9fr); }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .network-grid { grid-template-columns: 1fr; }
+      .details-grid { grid-template-columns: 1fr; }
+      h1 { font-size: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Network Incident Response Center</h1>
+      <div class="header-right">
+        <span class="pill"><span id="connDot" class="status-dot"></span><span id="connText">Connecting</span></span>
+        <span id="modeBadge" class="pill orange">SIMULATION MODE</span>
+        <button id="playbookButton">Playbooks</button>
+        <time id="clock" class="mono"></time>
+      </div>
+    </header>
+    <div id="reconnect" class="reconnect">Reconnecting to API. Polling is paused after repeated failures.</div>
+
+    <section class="stats">
+      <div class="card stat"><div class="label">Total Incidents</div><div id="total_incidents" class="stat-value skeleton"></div></div>
+      <div class="card stat"><div class="label">Active Incidents</div><div id="active_incidents" class="stat-value skeleton"></div></div>
+      <div class="card stat"><div class="label">Contained Incidents</div><div id="contained_incidents" class="stat-value skeleton"></div></div>
+      <div class="card stat"><div class="label">Incidents Today</div><div id="incidents_today" class="stat-value skeleton"></div></div>
+    </section>
+
+    <section class="panel network-map">
+      <div class="panel-title">Live Network Map <span id="topologyStatus" class="pill gray">WAITING</span></div>
+      <div class="network-grid">
+        <div class="network-table-wrap">
+          <table>
+            <thead><tr><th>IP Address</th><th>MAC Address</th><th>Role</th><th>First Seen</th><th>Last Seen</th><th>Status</th></tr></thead>
+            <tbody id="deviceRows"><tr><td colspan="6"><div class="skeleton"></div></td></tr></tbody>
+          </table>
+        </div>
+        <div>
+          <div id="mitmBanner" class="mitm-banner"></div>
+          <svg id="topologySvg" viewBox="0 0 640 330" role="img" aria-label="Network topology map"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel arp-monitor">
+      <div class="panel-title">ARP Table Monitor <span id="arpTableStatus" class="pill gray">WAITING</span></div>
+      <table>
+        <thead><tr><th>IP Address</th><th>MAC Address</th><th>Interface</th><th>Status</th></tr></thead>
+        <tbody id="arpTableRows"><tr><td colspan="4"><div class="skeleton"></div></td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="panel attackers">
+      <div class="panel-title">Top Attacker IPs</div>
+      <table>
+        <thead><tr><th>Rank</th><th>Source IP</th><th>Incident Count</th><th>Last Seen</th><th>Current Block Status</th><th>Action</th></tr></thead>
+        <tbody id="attackerRows"><tr><td colspan="6"><div class="skeleton"></div></td></tr></tbody>
+      </table>
+    </section>
+
+    <main class="main">
+      <section class="panel feed">
+        <div class="panel-title">Live Incident Feed <span id="incidentCount" class="pill gray">0</span></div>
+        <div id="incidentList" class="incident-list"><div class="skeleton" style="height:120px"></div></div>
+      </section>
+      <aside class="side">
+        <section class="panel">
+          <div class="panel-title">Attack Type Breakdown</div>
+          <div class="chart-wrap"><canvas id="attackChart"></canvas></div>
+          <div id="attackLegend" class="legend"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-title">Incident Timeline</div>
+          <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <aside id="playbookSidebar" class="sidebar">
+    <div class="panel-title">Playbook Status <button id="closePlaybooks">Close</button></div>
+    <div id="playbookList"><div class="playbook"><div class="skeleton" style="width:100%"></div></div></div>
+  </aside>
+  <section class="panel health">
+    <div class="panel-title">System Health</div>
+    <div id="healthBody" class="health-body"><div class="skeleton"></div><div class="skeleton"></div></div>
+  </section>
+  <div id="toasts" class="toasts"></div>
+
+  <script>
+    const API_KEY = {{ api_key|tojson }};
+    const API_BASE = "/api/v1";
+    const ALERT_TYPES = ["port_scan","brute_force","ddos","malware","data_exfiltration","os_fingerprinting","credential_stuffing","arp_spoofing","slowloris","dns_tunneling","udp_flood","dns_spoofing"];
+    const TYPE_COLORS = {
+      port_scan: "#38bdf8", brute_force: "#f97316", ddos: "#ef4444", malware: "#a855f7",
+      data_exfiltration: "#22c55e", os_fingerprinting: "#eab308", credential_stuffing: "#ec4899",
+      arp_spoofing: "#14b8a6", slowloris: "#64748b", dns_tunneling: "#3b82f6",
+      udp_flood: "#ff6b35", dns_spoofing: "#00d4aa"
+    };
+    const TYPE_LABELS = {udp_flood: "UDP FLOOD", dns_spoofing: "DNS SPOOFING"};
+    const severityClass = {critical: "critical", high: "high", medium: "medium", low: "low"};
+    const state = {incidents: new Map(), expanded: new Set(), summary: null, blocked: new Set(), healthFailures: 0, timers: [], lastSpoofClaims: ""};
+    let attackChart, timelineChart;
+
+    const qs = (id) => document.getElementById(id);
+    function headers(extra = {}) { return {"X-API-Key": API_KEY, ...extra}; }
+    async function api(path, options = {}) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), options.timeout || 3000);
+      try {
+        const res = await fetch(API_BASE + path, {...options, signal: controller.signal, headers: headers(options.headers || {})});
+        if (!res.ok) throw new Error(await res.text());
+        const type = res.headers.get("content-type") || "";
+        return type.includes("application/json") ? res.json() : res.blob();
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    function noteHealthSuccess() {
+      state.healthFailures = 0;
+      qs("reconnect").classList.remove("show");
+    }
+    function noteHealthFailure() {
+      state.healthFailures += 1;
+      qs("connDot").classList.remove("up");
+      qs("connText").textContent = "Disconnected";
+      if (state.healthFailures >= 3) {
+        qs("reconnect").classList.add("show");
+      }
+    }
+    async function poll(name, fn) {
+      try {
+        await fn();
+      } catch (err) {
+        console.warn(`${name} poll failed`, err);
+      }
+    }
+    function startTimer(fn, ms) {
+      fn();
+      state.timers.push(setInterval(fn, ms));
+    }
+    function toast(message, tone = "info") {
+      const node = document.createElement("div");
+      node.className = "toast " + tone;
+      node.textContent = message;
+      qs("toasts").appendChild(node);
+      setTimeout(() => node.remove(), tone === "critical" ? 10000 : 4000);
+    }
+    function escapeHtml(value) {
+      return String(value ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+    }
+    function formatType(value) { return TYPE_LABELS[value] || String(value || "unknown").replaceAll("_", " ").toUpperCase(); }
+    function relativeTime(value) {
+      const delta = Math.max(0, Date.now() - new Date(value).getTime());
+      const sec = Math.floor(delta / 1000);
+      if (sec < 60) return sec + " sec ago";
+      const min = Math.floor(sec / 60);
+      if (min < 60) return min + " min ago";
+      const hr = Math.floor(min / 60);
+      return hr + " hr ago";
+    }
+    function setStat(id, value, tone) {
+      const el = qs(id);
+      if (el.textContent !== String(value)) {
+        el.classList.remove("skeleton");
+        el.textContent = value;
+        el.classList.remove("pulse");
+        void el.offsetWidth;
+        el.classList.add("pulse");
+      }
+      el.style.color = tone || "";
+    }
+    async function loadHealth() {
+      let health;
+      try {
+        health = await api("/health", {timeout: 3000});
+        noteHealthSuccess();
+      } catch (err) {
+        noteHealthFailure();
+        throw err;
+      }
+      qs("connDot").classList.add("up");
+      qs("connText").textContent = "Connected";
+      qs("modeBadge").textContent = health.dry_run ? "SIMULATION MODE" : "LIVE BLOCKING ACTIVE";
+      qs("modeBadge").className = "pill " + (health.dry_run ? "orange" : "red");
+      qs("healthBody").innerHTML = `
+        <div class="health-row"><span>Flask API</span><strong class="pill green">UP</strong></div>
+        <div class="health-row"><span>Detection engine</span><strong class="pill ${health.detection_engine === "up" ? "green" : "gray"}">${health.detection_engine || "down"}</strong></div>
+        <div class="health-row"><span>Playbooks loaded</span><strong>${health.playbooks_loaded}</strong></div>
+        <div class="health-row"><span>DRY_RUN</span><strong>${health.dry_run}</strong></div>`;
+    }
+    async function loadSummary() {
+      const data = await api("/stats/summary");
+      state.summary = data;
+      setStat("total_incidents", data.total_incidents);
+      setStat("active_incidents", data.active_incidents, data.active_incidents > 0 ? "var(--red)" : "");
+      setStat("contained_incidents", data.contained_incidents, "var(--green)");
+      setStat("incidents_today", data.incidents_today);
+      updateAttackChart(data.by_alert_type || {});
+      renderAttackers();
+    }
+    async function loadTimeline() {
+      const data = await api("/stats/timeline?minutes=60");
+      const labels = data.buckets.map(b => b.time);
+      const values = data.buckets.map(b => b.count);
+      if (!timelineChart) {
+        timelineChart = new Chart(qs("timelineChart"), {
+          type: "line",
+          data: {labels, datasets: [{label: "Incidents", data: values, borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,.14)", fill: true, tension: .32}]},
+          options: chartOptions(false)
+        });
+      } else {
+        timelineChart.data.labels = labels;
+        timelineChart.data.datasets[0].data = values;
+        timelineChart.update();
+      }
+    }
+    function updateAttackChart(counts) {
+      const labels = ALERT_TYPES;
+      const values = labels.map(type => counts[type] || 0);
+      const colors = labels.map(type => TYPE_COLORS[type]);
+      if (!attackChart) {
+        attackChart = new Chart(qs("attackChart"), {
+          type: "doughnut",
+          data: {labels: labels.map(formatType), datasets: [{data: values, backgroundColor: colors, borderColor: "#111827", borderWidth: 2}]},
+          options: chartOptions(true)
+        });
+      } else {
+        attackChart.data.datasets[0].data = values;
+        attackChart.update();
+      }
+      qs("attackLegend").innerHTML = labels.map(type => `<div class="legend-item"><span><i class="swatch" style="background:${TYPE_COLORS[type]}"></i>${formatType(type)}</span><strong>${counts[type] || 0}</strong></div>`).join("");
+    }
+    function chartOptions(hideLegend) {
+      return {responsive: true, maintainAspectRatio: false, plugins: {legend: {display: !hideLegend, labels: {color: "#cbd5e1"}}}, scales: hideLegend ? {} : {x: {ticks: {color: "#94a3b8", maxTicksLimit: 8}, grid: {color: "#1f2a3b"}}, y: {ticks: {color: "#94a3b8", precision: 0}, grid: {color: "#1f2a3b"}, beginAtZero: true}}};
+    }
+    async function loadIncidents() {
+      const data = await api("/incidents");
+      qs("incidentCount").textContent = data.count;
+      const incoming = new Map(data.incidents.map(item => [item.id, item]));
+      const list = qs("incidentList");
+      if (!data.incidents.length) {
+        state.incidents.clear();
+        list.innerHTML = '<div class="empty">No incidents detected - system is monitoring</div>';
+        renderAttackers();
+        return;
+      }
+      if (list.querySelector(".skeleton") || list.querySelector(".empty")) list.innerHTML = "";
+      [...state.incidents.keys()].forEach(id => { if (!incoming.has(id)) { document.querySelector(`[data-id="${id}"]`)?.remove(); state.incidents.delete(id); } });
+      data.incidents.slice().reverse().forEach(incident => {
+        const old = state.incidents.get(incident.id);
+        if (!old) {
+          list.prepend(renderIncident(incident, true));
+          if (["critical","high"].includes(incident.severity)) toast(`${formatType(incident.alert_type)} from ${incident.source_ip}`, incident.severity);
+        } else if (JSON.stringify(old) !== JSON.stringify(incident)) {
+          const node = document.querySelector(`[data-id="${incident.id}"]`);
+          node.replaceWith(renderIncident(incident, false));
+        }
+        state.incidents.set(incident.id, incident);
+      });
+      renderAttackers();
+    }
+    function renderIncident(incident, isNew) {
+      const node = document.createElement("article");
+      node.className = `incident ${severityClass[incident.severity] || ""} ${isNew ? "new" : ""} ${state.expanded.has(incident.id) ? "expanded" : ""}`;
+      node.dataset.id = incident.id;
+      node.innerHTML = `
+        <div class="incident-head">
+          <div>
+            <div class="incident-main"><span class="pill ${incident.severity === "critical" ? "red" : "gray"}">${formatType(incident.alert_type)}</span><strong class="ip">${incident.source_ip}</strong><span class="pill ${statusTone(incident.status)}">${incident.status}</span></div>
+            <div class="incident-meta mono">${relativeTime(incident.created_at)} · ${incident.id}</div>
+          </div>
+          <span class="pill gray">${incident.severity}</span>
+        </div>
+        <div class="incident-details">
+          <div class="details-grid">
+            <div class="subpanel"><h3>Alerts</h3>${(incident.alerts || []).map(a => `<div class="alert-row">${formatType(a.alert_type)} · ${a.description || ""}<br><span class="mono">${a.timestamp || ""}</span></div>`).join("") || '<div class="alert-row">No alerts attached</div>'}</div>
+            <div class="subpanel"><h3>Actions Taken</h3>${(incident.actions_taken || []).map(a => `<div class="action-row">${a.success ? "✓" : "✕"} ${a.name}<br><span class="mono">${a.result}</span></div>`).join("") || '<div class="action-row">No actions recorded</div>'}</div>
+          </div>
+          <div class="note-row">
+            <button ${incident.report_path ? "" : "disabled"} data-download="${incident.id}">Download Report</button>
+            <input value="${escapeAttr(incident.analyst_notes || "")}" placeholder="Analyst note" data-note="${incident.id}">
+            <button data-save-note="${incident.id}">Add Note</button>
+          </div>
+        </div>`;
+      node.querySelector(".incident-head").addEventListener("click", () => { state.expanded.has(incident.id) ? state.expanded.delete(incident.id) : state.expanded.add(incident.id); node.classList.toggle("expanded"); });
+      node.querySelector("[data-save-note]").addEventListener("click", saveNote);
+      const report = node.querySelector("[data-download]");
+      if (report) report.addEventListener("click", downloadReport);
+      return node;
+    }
+    function statusTone(status) { return status === "contained" ? "green" : status === "investigating" ? "orange" : "gray"; }
+    function escapeAttr(value) { return String(value).replaceAll("&","&amp;").replaceAll('"',"&quot;").replaceAll("<","&lt;"); }
+    async function saveNote(event) {
+      const id = event.target.dataset.saveNote;
+      const input = document.querySelector(`[data-note="${id}"]`);
+      const data = await api(`/incidents/${id}/notes`, {method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({notes: input.value})});
+      state.incidents.set(id, data.incident);
+      document.querySelector(`[data-id="${id}"]`).replaceWith(renderIncident(data.incident, false));
+      toast("Analyst note saved");
+    }
+    async function downloadReport(event) {
+      const id = event.target.dataset.download;
+      const blob = await api(`/reports/${id}/download`, {timeout: 10000});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `incident-${id}.pdf`; a.click();
+      URL.revokeObjectURL(url);
+    }
+    async function loadBlockedIps() {
+      const data = await api("/network/blocked-ips");
+      state.blocked = new Set(data.blocked_ips || []);
+      renderAttackers();
+    }
+    function renderAttackers() {
+      const rows = qs("attackerRows");
+      const top = (state.summary && state.summary.top_attacker_ips) || [];
+      if (!top.length) { rows.innerHTML = '<tr><td colspan="6" class="empty">No attacker IPs observed yet</td></tr>'; return; }
+      rows.innerHTML = top.map((item, index) => {
+        const last = [...state.incidents.values()].filter(i => i.source_ip === item.ip).sort((a,b) => new Date(b.created_at) - new Date(a.created_at))[0];
+        const blocked = state.blocked.has(item.ip);
+        return `<tr><td>${index + 1}</td><td class="ip">${item.ip}</td><td>${item.count}</td><td class="mono">${last ? relativeTime(last.created_at) : "-"}</td><td><span class="pill ${blocked ? "green" : "gray"}">${blocked ? "BLOCKED" : "NOT BLOCKED"}</span></td><td><button data-block="${item.ip}">Block Now</button> <button data-unblock="${item.ip}" ${blocked ? "" : "disabled"}>Unblock</button></td></tr>`;
+      }).join("");
+      rows.querySelectorAll("[data-block]").forEach(btn => btn.addEventListener("click", blockIp));
+      rows.querySelectorAll("[data-unblock]").forEach(btn => btn.addEventListener("click", unblockIp));
+    }
+    async function blockIp(event) {
+      const ip = event.target.dataset.block;
+      await api("/network/block", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ip, duration_minutes: 60}), timeout: 10000});
+      toast(`Block completed for ${ip}`);
+      await loadBlockedIps();
+    }
+    async function unblockIp(event) {
+      const ip = event.target.dataset.unblock;
+      await api("/network/unblock", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ip}), timeout: 10000});
+      toast(`Unblock completed for ${ip}`);
+      await loadBlockedIps();
+    }
+    async function loadPlaybooks() {
+      const data = await api("/playbooks");
+      const list = qs("playbookList");
+      if (!data.playbooks.length) { list.innerHTML = '<div class="empty">No playbooks loaded from disk</div>'; return; }
+      list.innerHTML = data.playbooks.map(pb => `<div class="playbook"><div><strong>${pb.name}</strong><div class="mono">${pb.alert_type}</div></div><button class="toggle" data-toggle="${pb.alert_type}">${pb.enabled ? "Enabled" : "Disabled"}</button></div>`).join("");
+      list.querySelectorAll("[data-toggle]").forEach(btn => btn.addEventListener("click", togglePlaybook));
+    }
+    async function togglePlaybook(event) {
+      const type = event.target.dataset.toggle;
+      await api(`/playbooks/${type}/toggle`, {method: "PATCH"});
+      toast(`Playbook ${formatType(type)} saved`);
+      await loadPlaybooks();
+      await loadHealth();
+    }
+    async function loadTopology() {
+      const [topology, blockedData] = await Promise.all([
+        api("/network/topology"),
+        api("/network/blocked-ips")
+      ]);
+      state.blocked = new Set(blockedData.blocked_ips || []);
+      const claims = topology.spoof_claims || [];
+      const claimKey = claims.map(c => `${c.attacker_ip}->${c.claiming_to_be_ip}`).sort().join("|");
+      if (claimKey && claimKey !== state.lastSpoofClaims) {
+        claims.forEach(claim => toast(`ARP SPOOFING DETECTED - ${claim.attacker_ip} claiming to be ${claim.claiming_to_be_ip}`, "critical"));
+      }
+      state.lastSpoofClaims = claimKey;
+      qs("topologyStatus").textContent = topology.error ? "OFFLINE" : "LIVE";
+      qs("topologyStatus").className = "pill " + (topology.error ? "gray" : "green");
+      renderDeviceRows(topology.devices || [], claims, state.blocked);
+      renderTopologySvg(topology, state.blocked);
+      renderAttackers();
+    }
+    function getDeviceStatusBadge(device, blockedIps, spoofIps) {
+      if (blockedIps.has(device.ip)) {
+        return '<span class="pill status-blocked">BLOCKED</span>';
+      }
+      if (device.suspicious) {
+        const text = spoofIps.has(device.ip) ? "SPOOFING DETECTED" : "SUSPICIOUS";
+        const statusClass = spoofIps.has(device.ip) ? "status-spoofing" : "status-suspicious";
+        return `<span class="pill ${statusClass}">${text}</span>`;
+      }
+      return '<span class="pill status-clean">CLEAN</span>';
+    }
+    function renderDeviceRows(devices, claims, blockedIps = state.blocked) {
+      const rows = qs("deviceRows");
+      if (!devices.length) { rows.innerHTML = '<tr><td colspan="6" class="empty">No ARP devices observed yet</td></tr>'; return; }
+      const spoofIps = new Set(claims.flatMap(c => [c.attacker_ip, c.claiming_to_be_ip]));
+      rows.innerHTML = devices.map(device => {
+        const role = escapeHtml(device.role || "unknown");
+        const history = (device.mac_history_details || (device.mac_history || []).map(mac => ({mac, seen_at: ""})));
+        const historyHtml = history.length > 1 ? `<button class="link-btn" data-mac-history="${escapeAttr(device.ip)}">MAC History</button><div class="mac-history" id="mac-${escapeAttr(device.ip).replaceAll(".","-")}">${history.map(item => `<div class="mono">${escapeHtml(item.mac)} ${escapeHtml(item.seen_at || "")}</div>`).join("")}</div>` : "";
+        const isBlocked = blockedIps.has(device.ip);
+        return `<tr class="network-row ${device.suspicious || isBlocked ? "suspicious" : ""}"><td class="ip">${escapeHtml(device.ip)}</td><td class="mono">${escapeHtml(device.mac)}${historyHtml}</td><td><span class="pill role-badge ${role}">${role.toUpperCase()}</span></td><td class="mono">${escapeHtml(device.first_seen || "")}</td><td class="mono">${escapeHtml(device.last_seen || "")}</td><td>${getDeviceStatusBadge(device, blockedIps, spoofIps)}</td></tr>`;
+      }).join("");
+      rows.querySelectorAll("[data-mac-history]").forEach(btn => btn.addEventListener("click", () => {
+        const id = "mac-" + btn.dataset.macHistory.replaceAll(".", "-");
+        qs(id)?.classList.toggle("open");
+      }));
+    }
+    function renderTopologySvg(topology, blockedIps = state.blocked) {
+      const svg = qs("topologySvg");
+      const devices = topology.devices || [];
+      const claims = topology.spoof_claims || [];
+      const byRole = role => devices.filter(d => d.role === role);
+      const gateway = byRole("gateway")[0] || (topology.gateway_ip ? {ip: topology.gateway_ip, role: "gateway", suspicious: claims.length > 0} : null);
+      const monitor = byRole("monitor")[0];
+      const victims = byRole("victim");
+      const unknowns = devices.filter(d => !["gateway","monitor","victim"].includes(d.role));
+      const nodes = [];
+      if (gateway) nodes.push({...gateway, x: 320, y: 58});
+      if (monitor) nodes.push({...monitor, x: 140, y: 255});
+      victims.forEach((d, i) => nodes.push({...d, x: 430 + (i % 3) * 70, y: 220 + Math.floor(i / 3) * 46}));
+      unknowns.forEach((d, i) => nodes.push({...d, x: 115 + (i % 4) * 115, y: 125 + Math.floor(i / 4) * 48}));
+      const nodeByIp = new Map(nodes.map(n => [n.ip, n]));
+      const color = d => d.role === "gateway" ? "#3b82f6" : d.role === "monitor" ? "#8b5cf6" : d.role === "victim" ? "#22c55e" : d.suspicious ? "#ef4444" : "#64748b";
+      const lines = nodes.filter(n => gateway && n.ip !== gateway.ip).map(n => {
+        const blocked = blockedIps.has(n.ip);
+        return `<line x1="${n.x}" y1="${n.y}" x2="${gateway.x}" y2="${gateway.y}" stroke="${blocked ? "#ff4444" : "#475569"}" stroke-width="${blocked ? 3 : 1.5}" ${blocked ? 'stroke-dasharray="6 5"' : ""} />`;
+      }).join("");
+      const attackLines = claims.map(claim => {
+        const attacker = nodeByIp.get(claim.attacker_ip);
+        if (!attacker || !gateway) return "";
+        const victim = victims[0] ? nodeByIp.get(victims[0].ip) : null;
+        return `<line x1="${attacker.x}" y1="${attacker.y}" x2="${gateway.x}" y2="${gateway.y}" stroke="#ef4444" stroke-width="3" stroke-dasharray="8 6" />
+          <text x="${(attacker.x + gateway.x) / 2 - 65}" y="${(attacker.y + gateway.y) / 2 - 8}" fill="#fecaca" font-size="11" font-weight="800">CLAIMING TO BE GATEWAY</text>
+          ${victim ? `<line x1="${victim.x}" y1="${victim.y}" x2="${gateway.x}" y2="${gateway.y}" stroke="#ef4444" stroke-width="5" opacity=".72" /><text x="${(victim.x + gateway.x) / 2 - 55}" y="${(victim.y + gateway.y) / 2 + 14}" fill="#fecaca" font-size="11" font-weight="800">TRAFFIC INTERCEPTED</text>` : ""}`;
+      }).join("");
+      svg.innerHTML = `${lines}${attackLines}${nodes.map(n => {
+        const blocked = blockedIps.has(n.ip);
+        return `<g><circle cx="${n.x}" cy="${n.y}" r="24" fill="${color(n)}" stroke="${blocked ? "#ff4444" : "#dbeafe"}" stroke-width="${blocked || n.suspicious ? 3 : 1}" />
+          ${blocked ? `<line x1="${n.x - 12}" y1="${n.y - 12}" x2="${n.x + 12}" y2="${n.y + 12}" stroke="#ff4444" stroke-width="4" /><line x1="${n.x + 12}" y1="${n.y - 12}" x2="${n.x - 12}" y2="${n.y + 12}" stroke="#ff4444" stroke-width="4" />` : ""}
+          <text x="${n.x}" y="${n.y + 43}" text-anchor="middle" fill="#e5edf8" font-size="12" class="mono">${escapeHtml(n.ip)}</text>
+          ${blocked ? `<text x="${n.x}" y="${n.y + 58}" text-anchor="middle" fill="#ff4444" font-size="11" font-weight="800">BLOCKED</text>` : ""}
+          <text x="${n.x}" y="${n.y + 4}" text-anchor="middle" fill="#fff" font-size="11" font-weight="800">${escapeHtml((n.role || "unknown").toUpperCase())}</text></g>`;
+      }).join("")}`;
+      const banner = qs("mitmBanner");
+      if (claims.length) {
+        banner.textContent = `ACTIVE MITM ATTACK DETECTED - ${claims[0].attacker_ip} is impersonating the gateway`;
+        banner.classList.add("show");
+      } else {
+        banner.textContent = "";
+        banner.classList.remove("show");
+      }
+    }
+    async function loadArpTable() {
+      const data = await api("/network/arp-table");
+      const rows = qs("arpTableRows");
+      qs("arpTableStatus").textContent = data.error ? "UNAVAILABLE" : "LIVE";
+      qs("arpTableStatus").className = "pill " + (data.error ? "gray" : "green");
+      if (data.error) { rows.innerHTML = `<tr><td colspan="4" class="empty">${escapeHtml(data.error)}</td></tr>`; return; }
+      if (!data.entries.length) { rows.innerHTML = '<tr><td colspan="4" class="empty">No ARP table entries found</td></tr>'; return; }
+      rows.innerHTML = data.entries.map(entry => `<tr class="arp-row ${entry.suspicious ? "suspicious" : ""}"><td class="ip">${escapeHtml(entry.ip)}</td><td class="mono">${escapeHtml(entry.mac)}</td><td class="mono">${escapeHtml(entry.interface)}</td><td><span class="pill ${entry.suspicious ? "status-spoofing" : "status-clean"}">${entry.suspicious ? "FLAGGED" : "CLEAN"}</span></td></tr>`).join("");
+    }
+    function updateClock() { qs("clock").textContent = new Date().toLocaleString(); }
+    qs("playbookButton").addEventListener("click", () => { qs("playbookSidebar").classList.add("open"); loadPlaybooks(); });
+    qs("closePlaybooks").addEventListener("click", () => qs("playbookSidebar").classList.remove("open"));
+    updateClock(); setInterval(updateClock, 1000);
+    startTimer(() => poll("health", loadHealth), 5000);
+    startTimer(() => poll("summary", loadSummary), 5000);
+    startTimer(() => poll("incidents", loadIncidents), 3000);
+    startTimer(() => poll("topology", loadTopology), 3000);
+    startTimer(() => poll("arp table", loadArpTable), 3000);
+    startTimer(() => poll("blocked IPs", loadBlockedIps), 5000);
+    startTimer(() => poll("timeline", loadTimeline), 10000);
+  </script>
+</body>
+</html>

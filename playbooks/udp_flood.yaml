@@ -1,0 +1,41 @@
+name: udp_flood_playbook
+description: "Response to UDP flood DDoS attack"
+alert_type: udp_flood
+severity_threshold: high
+enabled: true
+
+actions:
+  - name: block_source_ip
+    type: network_block
+    parameters:
+      duration_minutes: 120
+      direction: inbound
+      comment: "UDP flood block"
+    on_failure: continue
+
+  - name: rate_limit_source
+    type: network_rate_limit
+    parameters:
+      rate: "50/min"
+      burst: 100
+    on_failure: continue
+
+  - name: capture_traffic
+    type: pcap_capture
+    parameters:
+      duration_seconds: 30
+      interface: enp0s3
+    on_failure: continue
+
+  - name: notify_soc
+    type: email_notification
+    parameters:
+      subject: "[HIGH] UDP Flood Attack - {source_ip}"
+      template: udp_flood_email
+    on_failure: continue
+
+  - name: generate_report
+    type: incident_report
+    parameters:
+      format: pdf
+    on_failure: continue

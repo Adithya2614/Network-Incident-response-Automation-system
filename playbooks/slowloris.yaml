@@ -1,0 +1,29 @@
+name: slowloris_playbook
+alert_type: slowloris
+severity_threshold: high
+enabled: true
+actions:
+- name: rate_limit_source
+  type: network_rate_limit
+  parameters:
+    rate: 2/min
+    burst: 4
+  on_failure: continue
+- name: block_source_ip
+  type: network_block
+  parameters:
+    direction: inbound
+    duration_minutes: 120
+    comment: Slowloris mitigation
+  on_failure: continue
+- name: notify_soc
+  type: email_notification
+  parameters:
+    subject: '[HIGH] Slowloris Attack - {source_ip}'
+    template: generic_alert
+  on_failure: continue
+- name: generate_report
+  type: incident_report
+  parameters:
+    format: pdf
+  on_failure: continue

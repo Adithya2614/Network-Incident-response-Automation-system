@@ -1,0 +1,21 @@
+name: brute_force_playbook
+alert_type: brute_force
+severity_threshold: medium
+enabled: true
+actions:
+  - name: block_source_ip
+    type: network_block
+    parameters: {duration_minutes: 60, direction: inbound, comment: "Brute force block"}
+    on_failure: continue
+  - name: capture_traffic
+    type: pcap_capture
+    parameters: {duration_seconds: 30, interface: enp0s3}
+    on_failure: continue
+  - name: notify_soc
+    type: email_notification
+    parameters: {subject: "[HIGH] Brute Force - {source_ip}", template: brute_force_email}
+    on_failure: continue
+  - name: generate_report
+    type: incident_report
+    parameters: {format: pdf}
+    on_failure: continue

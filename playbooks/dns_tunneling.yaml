@@ -1,0 +1,21 @@
+name: dns_tunneling_playbook
+alert_type: dns_tunneling
+severity_threshold: high
+enabled: true
+actions:
+  - name: block_dns_tunnel_source
+    type: network_block
+    parameters: {direction: both, duration_minutes: 240, comment: "DNS tunneling containment"}
+    on_failure: continue
+  - name: capture_dns_traffic
+    type: pcap_capture
+    parameters: {duration_seconds: 180, interface: enp0s3}
+    on_failure: continue
+  - name: notify_soc
+    type: email_notification
+    parameters: {subject: "[HIGH] DNS Tunneling - {source_ip}", template: generic_alert}
+    on_failure: continue
+  - name: generate_report
+    type: incident_report
+    parameters: {format: pdf}
+    on_failure: continue
